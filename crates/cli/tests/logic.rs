@@ -185,3 +185,62 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
     h4.join().unwrap();
     assert_eq!(out_bad.status.code(), Some(1));
 }
+
+fn envelope(json: &str) -> Envelope<serde_json::Value> {
+    serde_json::from_str(json).expect("valid envelope")
+}
+
+#[test]
+fn envelope_needs_every_success_signal() {
+    // Each case breaks exactly one signal and still carries a body.
+    for (json, http, want) in [
+        (
+            r#"{"status":"Ok","body":{},"fail_closed":true}"#,
+            200,
+            "fail-closed",
+        ),
+        (
+            r#"{"status":"Forbidden","body":{},"fail_closed":false}"#,
+            200,
+            "Forbidden",
+        ),
+        (
+            r#"{"status":"Ok","body":{},"fail_closed":false}"#,
+            503,
+            "HTTP 503",
+        ),
+        (
+            r#"{"body":{},"fail_closed":false}"#,
+            200,
+            "empty response status",
+        ),
+    ] {
+        let mut env = envelope(json);
+        env.http_status = Some(http);
+        let err = env.into_result().expect_err(json);
+        assert!(err.contains(want), "{json} (HTTP {http}): {err}");
+    }
+}
+
+#[test]
+fn envelope_accepts_ok_and_accepted_from_the_gateway_types() {
+    use gateway::api::{ApiResponse, HttpStatus};
+    for status in [HttpStatus::Ok, HttpStatus::Accepted] {
+        let mut reply = ApiResponse::ok(serde_json::json!({"n": 1}));
+        reply.status = status;
+        let mut env = envelope(&serde_json::to_string(&reply).unwrap());
+        env.http_status = Some(200);
+        assert_eq!(env.into_result().expect("success envelope")["n"], 1);
+    }
+}
+
+#[test]
+fn envelope_report_keeps_the_body_next_to_the_failure() {
+    let env = envelope(r#"{"status":"ServiceUnavailable","body":{"n":1},"fail_closed":true}"#);
+    let (body, failure) = env.into_report().expect("body is present");
+    assert_eq!(body["n"], 1);
+    assert_eq!(
+        failure.as_deref(),
+        Some("gateway returned ServiceUnavailable (fail-closed)")
+    );
+}
