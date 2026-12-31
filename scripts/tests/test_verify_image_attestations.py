@@ -93,6 +93,13 @@ class VerifyImageAttestationsTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(message, result.stderr)
 
+    def test_rejects_malformed_package_lists(self) -> None:
+        for packages in ("not a list", {"name": "x"}, ["x"], [{}], None):
+            with self.subTest(packages=packages):
+                result = self.check({**PREDICATES, SBOM: {"packages": packages}})
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("SBOM lists no packages", result.stderr)
+
     def test_rejects_missing_platform(self) -> None:
         result = self.check(PREDICATES, platform="linux/arm64")
         self.assertEqual(result.returncode, 1)

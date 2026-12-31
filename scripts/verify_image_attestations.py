@@ -16,7 +16,10 @@ release workflow's container-images.json, and `oci` checks an unpushed
 `type=oci` build, which must be tagged because BuildKit only records the subject of
 named images. The registry modes need `docker buildx`.
 
-This checks presence and subject only. It does not verify signatures.
+Images and attestation manifests are matched through the index annotation. The
+subject inside each statement is checked only by `oci`, because `docker buildx
+imagetools inspect` does not expose it for a registry image. No mode verifies
+signatures.
 """
 
 from __future__ import annotations
@@ -83,7 +86,10 @@ def check_index(
                     raise AttestationError(f"{where}: provenance is empty")
                 found.add("provenance")
             elif predicate_type.startswith(SBOM_PREFIX):
-                if not as_dict(predicate, f"{where}: SBOM").get("packages"):
+                packages = as_dict(predicate, f"{where}: SBOM").get("packages")
+                if not isinstance(packages, list) or not any(
+                    isinstance(package, dict) and package.get("name") for package in packages
+                ):
                     raise AttestationError(f"{where}: SBOM lists no packages")
                 found.add("SBOM")
         missing = {"provenance", "SBOM"} - found

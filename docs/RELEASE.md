@@ -84,7 +84,7 @@ Container images built on tag pushes are published to `ghcr.io/<owner>/scopegate
 
 Each platform image is built with two BuildKit attestations: SLSA provenance, and an SPDX SBOM of the final image. They are stored in the image index next to the image they describe, so they need no separate download. Images from `v0.5.0-beta.1` and earlier do not have them.
 
-The release workflow fails if either attestation is missing, describes another image, or has an SBOM without packages (`scripts/verify_image_attestations.py`). It checks each per-architecture image before the `v<version>` and `sha-<short>` tags are created, and the merged image afterwards. `workflow_dispatch` runs the same check on an unpushed OCI archive.
+The release workflow fails if either attestation is missing for a platform image or the SBOM lists no packages (`scripts/verify_image_attestations.py`). It checks each per-architecture image before the `v<version>` and `sha-<short>` tags are created, and the merged image afterwards. `workflow_dispatch` runs the same check on an unpushed OCI archive, and also checks that the subject inside each attestation is the image it is stored with.
 
 Inspect a published image:
 
@@ -98,6 +98,7 @@ python3 scripts/verify_image_attestations.py registry "$IMAGE" --platform linux/
 
 Limits:
 
+- For pushed images the check matches attestations to images through the annotation that BuildKit writes in the image index. It does not read the subject inside the attestation, because `docker buildx imagetools inspect` does not expose it.
 - The attestations are not signed individually. The cosign signature covers the digest of the merged image index, which includes them, so run `cosign verify` on the same digest first. `gh attestation verify` covers the release bundle files, not the images.
 - The image SBOM lists what the scanner finds in the final image, such as OS packages. Use the CycloneDX SBOMs in the release bundle for the Rust binaries.
 - GHCR shows attestation manifests as platform `unknown/unknown`. This is expected.
