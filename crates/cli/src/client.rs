@@ -180,7 +180,8 @@ fn parse_envelope<T: DeserializeOwned>(body: &str, status: u16) -> Result<Envelo
             truncate(body)
         )
     })?;
-    if status >= 400 && (env.status.is_empty() || matches!(env.status.as_str(), "Ok" | "Accepted")) {
+    if status >= 400 && (env.status.is_empty() || matches!(env.status.as_str(), "Ok" | "Accepted"))
+    {
         env.status = format!("HTTP {status}");
     }
     Ok(env)

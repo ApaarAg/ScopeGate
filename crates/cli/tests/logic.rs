@@ -73,7 +73,9 @@ fn envelope_fail_without_error_mentions_status() {
 fn envelope_fail_closed_with_body_returns_err() {
     let json = r#"{"status":"ServiceUnavailable","body":{"events":[{"seq":1}],"chain_verified":false},"fail_closed":true,"error":"audit chain verification failed"}"#;
     let env: Envelope<serde_json::Value> = serde_json::from_str(json).expect("valid envelope");
-    let err = env.into_result().expect_err("fail-closed envelope with body must fail");
+    let err = env
+        .into_result()
+        .expect_err("fail-closed envelope with body must fail");
     assert!(err.contains("audit chain verification failed"), "{err}");
     assert!(err.contains("fail-closed"), "{err}");
 }
@@ -82,7 +84,9 @@ fn envelope_fail_closed_with_body_returns_err() {
 fn envelope_non_ok_status_with_body_returns_err() {
     let json = r#"{"status":"ServiceUnavailable","body":{"events":[]},"fail_closed":false}"#;
     let env: Envelope<serde_json::Value> = serde_json::from_str(json).expect("valid envelope");
-    let err = env.into_result().expect_err("non-Ok status with body must fail");
+    let err = env
+        .into_result()
+        .expect_err("non-Ok status with body must fail");
     assert!(err.contains("ServiceUnavailable"), "{err}");
 }
 
@@ -97,7 +101,9 @@ fn envelope_empty_body_and_empty_status_returns_err() {
 fn envelope_accepted_with_body_succeeds() {
     let json = r#"{"status":"Accepted","body":{"ok":true},"fail_closed":false}"#;
     let env: Envelope<serde_json::Value> = serde_json::from_str(json).expect("valid envelope");
-    let body = env.into_result().expect("Accepted envelope without fail_closed succeeds");
+    let body = env
+        .into_result()
+        .expect("Accepted envelope without fail_closed succeeds");
     assert_eq!(body["ok"], true);
 }
 
@@ -136,7 +142,10 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
     h1.join().unwrap();
     assert_eq!(out_503.status.code(), Some(1));
     let stderr_503 = String::from_utf8_lossy(&out_503.stderr);
-    assert!(stderr_503.contains("audit chain verification failed"), "{stderr_503}");
+    assert!(
+        stderr_503.contains("audit chain verification failed"),
+        "{stderr_503}"
+    );
 
     // 2. HTTP 200 Ok envelope with chain_verified=false -> CLI exits 1 and prints events
     let (url_unverified, h2) = serve_once(
@@ -150,7 +159,10 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
     h2.join().unwrap();
     assert_eq!(out_unverified.status.code(), Some(1));
     let stdout_unverified = String::from_utf8_lossy(&out_unverified.stdout);
-    assert!(stdout_unverified.contains("chain_verified=false events=1"), "{stdout_unverified}");
+    assert!(
+        stdout_unverified.contains("chain_verified=false events=1"),
+        "{stdout_unverified}"
+    );
 
     // 3. HTTP 200 Ok with empty events and chain_verified=true -> CLI exits 0
     let (url_ok, h3) = serve_once(
