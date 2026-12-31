@@ -7,7 +7,10 @@ use std::process::{Command, Output};
 
 const EVENT: &str = r#"{"seq":7,"ts":"1798563701","tool":"demo.echo","decision":"allow"}"#;
 
-/// Serve one canned reply to every request and return the base URL.
+const HEALTHY: &str = r#"{"status":"Ok","body":{"status":"ok"},"fail_closed":false}"#;
+
+/// Serve one canned reply to every request, except that `/healthz` is always
+/// healthy, and return the base URL.
 /// The thread ends with the test process.
 fn stub_gateway(http_status: u16, body: String) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub gateway");
@@ -16,6 +19,13 @@ fn stub_gateway(http_status: u16, body: String) -> String {
         for stream in listener.incoming() {
             let mut stream = stream.expect("accept");
             let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
+            let mut request_line = String::new();
+            let _ = reader.read_line(&mut request_line);
+            let (http_status, body) = if request_line.contains("/healthz") {
+                (200, HEALTHY)
+            } else {
+                (http_status, body.as_str())
+            };
             let mut content_length = 0;
             loop {
                 let mut line = String::new();
@@ -144,18 +154,19 @@ fn commands_without_diagnostics_reject_a_failed_reply_with_a_body() {
 }
 
 #[test]
-fn readiness_failure_keeps_its_reason() {
-    use scopegate_ctl::client::Client;
+fn status_keeps_the_readiness_reason_of_a_failed_reply() {
     let body = r#"{"status":"ServiceUnavailable","body":{"ready":false,"reason":"store_unavailable"},"fail_closed":true,"error":"store_unavailable"}"#;
-    let ready = Client::new(stub_gateway(503, body.to_string()), None)
-        .ready()
-        .expect("the body explains why the gateway is not ready");
-    assert!(!ready.ready);
-    assert_eq!(ready.reason.as_deref(), Some("store_unavailable"));
-
-    let contradictory = body.replace("\"ready\":false", "\"ready\":true");
-    let ready = Client::new(stub_gateway(503, contradictory), None)
-        .ready()
-        .expect("body is present");
-    assert!(!ready.ready, "a failed reply must not report ready");
+    // The second reply claims to be ready inside a failed envelope.
+    for body in [
+        body.to_string(),
+        body.replace("\"ready\":false", "\"ready\":true"),
+    ] {
+        let (code, stdout, stderr) = run(503, &body, &["status"]);
+        assert_eq!(code, Some(1), "{stdout}{stderr}");
+        assert!(
+            stdout.contains("ready    : no (store_unavailable)"),
+            "{stdout}"
+        );
+        assert!(stderr.contains("gateway is not ready"), "{stderr}");
+    }
 }
