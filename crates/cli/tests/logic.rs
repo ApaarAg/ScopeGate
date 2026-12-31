@@ -130,12 +130,23 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
         (format!("http://{addr}"), handle)
     }
 
+    fn scopegatectl() -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_scopegatectl"));
+        // The stub is on loopback, so a proxy from the environment must not be used.
+        for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            command
+                .env_remove(name)
+                .env_remove(name.to_ascii_lowercase());
+        }
+        command
+    }
+
     // 1. HTTP 503 fail-closed envelope with events -> CLI exits 1
     let (url_503, h1) = serve_once(
         "503 Service Unavailable",
         r#"{"status":"ServiceUnavailable","body":{"events":[{"seq":1,"ts":"2026-01-01T00:00:00Z","decision":"allow"}],"chain_verified":false},"fail_closed":true,"error":"audit chain verification failed"}"#,
     );
-    let out_503 = Command::new(env!("CARGO_BIN_EXE_scopegatectl"))
+    let out_503 = scopegatectl()
         .args(["--url", &url_503, "audit", "list"])
         .output()
         .expect("run scopegatectl");
@@ -152,7 +163,7 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
         "200 OK",
         r#"{"status":"Ok","body":{"events":[{"seq":1,"ts":"2026-01-01T00:00:00Z","decision":"allow"}],"chain_verified":false},"fail_closed":false}"#,
     );
-    let out_unverified = Command::new(env!("CARGO_BIN_EXE_scopegatectl"))
+    let out_unverified = scopegatectl()
         .args(["--url", &url_unverified, "audit", "list"])
         .output()
         .expect("run scopegatectl");
@@ -169,7 +180,7 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
         "200 OK",
         r#"{"status":"Ok","body":{"events":[],"chain_verified":true},"fail_closed":false}"#,
     );
-    let out_ok = Command::new(env!("CARGO_BIN_EXE_scopegatectl"))
+    let out_ok = scopegatectl()
         .args(["--url", &url_ok, "audit", "list"])
         .output()
         .expect("run scopegatectl");
@@ -178,7 +189,7 @@ fn audit_stub_gateway_semantics_and_exit_codes() {
 
     // 4. Malformed JSON response -> CLI exits 1
     let (url_bad, h4) = serve_once("200 OK", "{not-json");
-    let out_bad = Command::new(env!("CARGO_BIN_EXE_scopegatectl"))
+    let out_bad = scopegatectl()
         .args(["--url", &url_bad, "audit", "list"])
         .output()
         .expect("run scopegatectl");

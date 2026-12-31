@@ -178,6 +178,9 @@ Keys:
 - One-shot commands exit 0 only when the gateway reply is a success: `status` is
   `Ok` or `Accepted`, `fail_closed` is false, and the HTTP status is 2xx. A reply
   that fails any of these exits 1, even when it carries a body.
+  Exceptions: `status` only reports unavailable metrics, and `demo` expects its
+  request without a token to be rejected and continues if it cannot read the
+  audit log.
 - `audit list` also exits 1 when `chain_verified=false`, including on a 200 reply
   from a gateway running with `fail_closed = false`. The events are still printed
   to `stdout`; the reason goes to `stderr`.
