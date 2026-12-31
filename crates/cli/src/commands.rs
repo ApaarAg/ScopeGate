@@ -343,6 +343,9 @@ pub fn audit(client: &Client, limit: u32) -> Result<(), String> {
             e.reason.unwrap_or_default()
         );
     }
+    if !view.chain_verified {
+        return Err("audit chain verification failed (fail-closed)".to_string());
+    }
     Ok(())
 }
 

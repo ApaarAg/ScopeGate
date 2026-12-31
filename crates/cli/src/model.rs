@@ -19,8 +19,13 @@ pub struct Envelope<T> {
 
 impl<T> Envelope<T> {
     /// Turn a gateway envelope into a body or a human-readable error.
+    ///
+    /// Never returns `Ok(body)` when `fail_closed` is set or when `status` is a
+    /// non-success gateway status (anything other than `Ok`, `Accepted`, or empty).
     pub fn into_result(self) -> Result<T, String> {
-        if let Some(body) = self.body {
+        let non_ok_status =
+            !self.status.is_empty() && !matches!(self.status.as_str(), "Ok" | "Accepted");
+        if let (false, Some(body)) = (self.fail_closed || non_ok_status, self.body) {
             return Ok(body);
         }
         let detail = self
@@ -33,7 +38,7 @@ impl<T> Envelope<T> {
                     format!("gateway returned {}", self.status)
                 }
             });
-        let suffix = if self.fail_closed {
+        let suffix = if self.fail_closed && !detail.contains("fail-closed") {
             " (fail-closed)"
         } else {
             ""

@@ -174,12 +174,16 @@ pub fn metrics_from_text(status: u16, body: String) -> Result<Metrics, String> {
 }
 
 fn parse_envelope<T: DeserializeOwned>(body: &str, status: u16) -> Result<Envelope<T>, String> {
-    serde_json::from_str(body).map_err(|e| {
+    let mut env: Envelope<T> = serde_json::from_str(body).map_err(|e| {
         format!(
             "invalid JSON from gateway (HTTP {status}): {e}; body: {}",
             truncate(body)
         )
-    })
+    })?;
+    if status >= 400 && (env.status.is_empty() || matches!(env.status.as_str(), "Ok" | "Accepted")) {
+        env.status = format!("HTTP {status}");
+    }
+    Ok(env)
 }
 
 fn truncate(s: &str) -> String {
